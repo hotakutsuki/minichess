@@ -1,10 +1,29 @@
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../campaign/campaign_data.dart';
+import '../../../data/enums.dart';
 import '../../../utils/utils.dart';
+import '../../home/controllers/home_controller.dart';
 import '../../language/controllers/language_controller.dart';
 import '../widgets/campaign_widgets.dart';
+
+/// Plays `assets/sounds/<lang>/campaign/<id>.mp3` (if sound is on), like the
+/// intro tale's narration.
+void playCampaignVoice(AudioPlayer player, String id) {
+  player.stop();
+  final sound = Get.isRegistered<HomeController>() &&
+      Get.find<HomeController>().withSound.value;
+  if (!sound) return;
+  final name = Get.find<LanguageController>().language.value?.name;
+  final lang = name == languages.es.name
+      ? 'es'
+      : name == languages.ki.name
+          ? 'ki'
+          : 'en';
+  player.play(AssetSource('sounds/$lang/campaign/$id.mp3'));
+}
 
 /// One storybook page: an illustration (optional art) and a verse.
 class StoryPage {
@@ -30,6 +49,24 @@ class StoryView extends StatefulWidget {
 class _StoryViewState extends State<StoryView> {
   late final List<StoryPage> pages = Get.arguments as List<StoryPage>;
   int index = 0;
+  final _voice = AudioPlayer();
+
+  @override
+  void initState() {
+    super.initState();
+    _narrate();
+  }
+
+  @override
+  void dispose() {
+    _voice.dispose();
+    super.dispose();
+  }
+
+  void _narrate() {
+    _voice.stop();
+    playCampaignVoice(_voice, pages[index].id);
+  }
 
   void _next() {
     playButtonSound();
@@ -37,6 +74,7 @@ class _StoryViewState extends State<StoryView> {
       Get.back();
     } else {
       setState(() => index++);
+      _narrate();
     }
   }
 

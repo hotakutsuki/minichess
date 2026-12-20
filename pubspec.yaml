@@ -46,6 +46,9 @@ flutter:
     - assets/sounds/es/
     - assets/sounds/en/
     - assets/sounds/ki/
+    - assets/sounds/es/campaign/
+    - assets/sounds/en/campaign/
+    - assets/sounds/ki/campaign/
     - assets/animations/
     - assets/images/tale/SC1/
     - assets/images/tale/SC2/
