@@ -7,6 +7,7 @@ import '../../../data/campaign_match_config.dart';
 import '../../../data/enums.dart';
 import '../../../routes/app_pages.dart';
 import '../../home/controllers/home_controller.dart';
+import '../views/story_view.dart';
 
 /// Campaign ("El Sol Cansado") map state: the save, which chapter is being
 /// viewed, and launching battles.
@@ -42,6 +43,37 @@ class CampaignController extends GetxController {
     viewChapter.value = lastViewable;
     await Future.delayed(const Duration(milliseconds: 400));
     isLoading.value = false;
+    await playPendingStories();
+  }
+
+  /// Plays the story beats the player hasn't seen yet, in order: the call
+  /// (after the prologue), the healed realm's closing, then the next realm's
+  /// opening — or the finale once Inti is healed. Each plays once.
+  Future<void> playPendingStories() async {
+    final pages = <StoryPage>[];
+    void beat(String id, String textKey, Chapter ch) {
+      if (p.seenStories.contains(id)) return;
+      p.seenStories.add(id);
+      pages.add(StoryPage(id: id, textKey: textKey, chapter: ch));
+    }
+
+    final inti = campaignChapters.last;
+    beat('call', 'camp_story_call', inti);
+    if (p.chapter > 0 && p.chapter <= 4) {
+      final prev = campaignChapters[p.chapter - 1];
+      beat('${prev.id}_out', prev.key('story_out'), prev);
+    }
+    if (p.completed) {
+      beat('end1', 'camp_story_end1', inti);
+      beat('end2', 'camp_story_end2', inti);
+      beat('end3', 'camp_story_end3', inti);
+    } else {
+      final cur = campaignChapters[p.chapter];
+      beat('${cur.id}_in', cur.key('story_in'), cur);
+    }
+    if (pages.isEmpty) return;
+    await save();
+    await Get.toNamed(Routes.CAMPAIGN_STORY, arguments: pages);
   }
 
   Future<void> save() async {
@@ -67,6 +99,7 @@ class CampaignController extends GetxController {
     viewChapter.value = lastViewable;
     await Future.delayed(const Duration(milliseconds: 300));
     isLoading.value = false;
+    await playPendingStories();
   }
 
   /// A campaign battle was won (for a boss: its last life).
@@ -83,6 +116,10 @@ class CampaignController extends GetxController {
     recordWin();
     if (boss && ch != null && !ch.finalBoard && ch.jokerIds.isNotEmpty) {
       addJoker(ch.jokerIds.first);
+    }
+    if (boss) {
+      viewChapter.value = lastViewable;
+      playPendingStories();
     }
   }
 

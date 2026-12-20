@@ -5,6 +5,7 @@ import '../modules/auth/views/auth_view.dart';
 import '../modules/auth/views/login_view.dart';
 import '../modules/campaign/bindings/campaign_binding.dart';
 import '../modules/campaign/views/campaign_view.dart';
+import '../modules/campaign/views/story_view.dart';
 import '../modules/hallOfFame/bindings/hall_of_fame_binding.dart';
 import '../modules/hallOfFame/views/hall_of_fame_view.dart';
 import '../modules/home/bindings/credits_binding.dart';
@@ -78,6 +79,11 @@ class AppPages {
       name: _Paths.CAMPAIGN,
       page: () => const CampaignView(),
       binding: CampaignBinding(),
+    ),
+    GetPage(
+      name: _Paths.CAMPAIGN_STORY,
+      page: () => const StoryView(),
+      transition: Transition.fadeIn,
     ),
     GetPage(
       name: _Paths.GRAVEYARD_SANDBOX,
