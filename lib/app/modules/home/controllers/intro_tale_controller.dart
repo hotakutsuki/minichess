@@ -38,6 +38,7 @@ class IntroTaleController extends GetxController with GetSingleTickerProviderSta
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     prefs.setBool(sharedPrefs.showTale.name, false);
     pageController.jumpToPage(0);
+    homeController.onTaleClosed();
   }
 
   showTale() async {

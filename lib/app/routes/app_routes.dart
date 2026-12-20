@@ -14,6 +14,7 @@ abstract class Routes {
   static const ERRORS = _Paths.ERRORS;
   static const SPLASH = _Paths.SPLASH;
   static const GRAVEYARD_SANDBOX = _Paths.GRAVEYARD_SANDBOX;
+  static const CAMPAIGN = _Paths.CAMPAIGN;
 }
 
 abstract class _Paths {
@@ -29,4 +30,5 @@ abstract class _Paths {
   static const ERRORS = '/errors';
   static const SPLASH = '/splash';
   static const GRAVEYARD_SANDBOX = '/graveyard-sandbox';
+  static const CAMPAIGN = '/campaign';
 }

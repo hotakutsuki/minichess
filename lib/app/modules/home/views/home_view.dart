@@ -74,11 +74,23 @@ class HomeView extends GetView<HomeController> with WidgetsBindingObserver {
                   ),
                   Obx(() {
                     return SizedBox(
-                      height: 250,
+                      height: 300,
                       width: 150,
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
+                          SizedBox(
+                            height: 40,
+                            width: 150,
+                            child: ElevatedButton(
+                              onPressed: () {
+                                playButtonSound();
+                                controller.openCampaign();
+                              },
+                              child: Text(l.g('Campaign'),
+                                  textAlign: TextAlign.center),
+                            ),
+                          ),
                           SizedBox(
                             height: 40,
                             width: 150,
@@ -404,19 +416,6 @@ class HomeView extends GetView<HomeController> with WidgetsBindingObserver {
               height: 320,
               child: Column(
                 children: [
-                  Column(
-                    children: [
-                      FloatingActionButton(
-                          heroTag: 'Story',
-                          mini: true,
-                          onPressed: taleController.showTale,
-                          child: const Icon(Icons.movie_creation_outlined)),
-                      Text(l.g('Story')),
-                    ],
-                  ),
-                  const SizedBox(
-                    height: 16,
-                  ),
                   Column(
                     children: [
                       FloatingActionButton(
