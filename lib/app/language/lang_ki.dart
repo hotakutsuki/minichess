@@ -32,6 +32,7 @@ Map<String, String> kichwa = {
   'Login': 'Sesionta Kallarina',
   'Logout': 'Sesionta Wichkana',
   'LoginWithGoogle': 'Googlehuan sesionta kallarina',
+  'Campaign': 'Ñan',
   'Story': 'Wiñaykawsay',
   'Sound': 'Uyari',
   'WithOutSound': 'Mana Uyari',

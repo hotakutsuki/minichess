@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/cupertino.dart';
@@ -13,6 +15,7 @@ import '../../../services/database.dart';
 import '../../auth/controllers/auth_controller.dart';
 import '../../auth/views/login_dialog_view.dart';
 import '../../../utils/utils.dart';
+import 'intro_tale_controller.dart';
 import 'tale_assets.dart';
 
 class HomeController extends GetxController
@@ -33,6 +36,52 @@ class HomeController extends GetxController
   var diff = difficult.normal.obs;
   var taleProgress = 0.0.obs;
   bool _homePrepared = false;
+
+  /// True once every intro-tale image is precached (done in the background
+  /// while the player is on Home, so the campaign prologue never shows blanks).
+  final taleReady = false.obs;
+  final Completer<void> _taleReadyCompleter = Completer<void>();
+
+  /// Set while the prologue (intro tale) is playing as the campaign's entry:
+  /// closing the tale then continues into the campaign map.
+  bool openCampaignAfterTale = false;
+
+  /// Campaign entry. The first time, plays the intro tale as the prologue
+  /// (waiting on the loading curtain if the precache hasn't finished yet);
+  /// afterwards goes straight to the campaign map.
+  Future<void> openCampaign({bool replayPrologue = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final seen = prefs.getBool(sharedPrefs.campaignPrologueSeen.name) ?? false;
+    if (seen && !replayPrologue) {
+      goToCampaign();
+      return;
+    }
+    if (!taleReady.value) {
+      isLoading.value = true;
+      await _taleReadyCompleter.future;
+      isLoading.value = false;
+    }
+    openCampaignAfterTale = true;
+    Get.find<IntroTaleController>().showTale();
+  }
+
+  /// Called when the intro tale closes: continue into the campaign if the tale
+  /// was opened as its prologue.
+  Future<void> onTaleClosed() async {
+    if (!openCampaignAfterTale) return;
+    openCampaignAfterTale = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(sharedPrefs.campaignPrologueSeen.name, true);
+    goToCampaign();
+  }
+
+  void goToCampaign() async {
+    isLoading.value = true;
+    await Future.delayed(const Duration(milliseconds: 500));
+    await Get.toNamed(Routes.CAMPAIGN);
+    // Back from the campaign: lift the curtain to reveal the menu again.
+    isLoading.value = false;
+  }
 
   void setMode(gameMode mode) async {
     isLoading.value = true;
@@ -157,18 +206,13 @@ class HomeController extends GetxController
     prefs.setBool(sharedPrefs.withSound.name, withSound.value);
   }
 
-  /// Show the loading splash only when meaningful: returning players who won't
-  /// see the intro story skip it; first-timers get a real precache of the tale
-  /// images with progress, dismissed exactly when they're ready.
+  /// Lifts the loading curtain right away and precaches the intro-tale images
+  /// in the background (the tale is now the campaign prologue, see
+  /// [openCampaign]); progress shows only if the player waits on it.
   Future<void> prepareHome(BuildContext context) async {
     if (_homePrepared) return;
     _homePrepared = true;
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final bool willShowTale = prefs.getBool(sharedPrefs.showTale.name) ?? true;
-    if (!willShowTale) {
-      isLoading.value = false;
-      return;
-    }
+    isLoading.value = false;
     int done = 0;
     for (final path in taleImagePaths) {
       try {
@@ -177,7 +221,8 @@ class HomeController extends GetxController
       done++;
       taleProgress.value = done / taleImagePaths.length;
     }
-    isLoading.value = false;
+    taleReady.value = true;
+    if (!_taleReadyCompleter.isCompleted) _taleReadyCompleter.complete();
   }
 
   @override
@@ -185,7 +230,8 @@ class HomeController extends GetxController
     print('Home Controller is ready');
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     firstTime.value = prefs.getBool(sharedPrefs.firstTimeToOpen.name) ?? true;
-    showTale.value = prefs.getBool(sharedPrefs.showTale.name) ?? true;
+    // The tale no longer auto-plays on first run: it's the campaign prologue.
+    showTale.value = false;
     withSound.value = prefs.getBool(sharedPrefs.withSound.name) ?? false;
 
     getDifficult();

@@ -32,6 +32,7 @@ Map<String, String> english = {
   'Login': 'Login',
   'Logout': 'Logout',
   'LoginWithGoogle': 'Login with google',
+  'Campaign': 'Campaign',
   'Story': 'Story',
   'Sound': 'Sound',
   'WithOutSound': 'Sound Disabled',

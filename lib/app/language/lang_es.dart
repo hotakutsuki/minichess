@@ -34,6 +34,7 @@ Map<String, String> spanish = {
   'Login': 'Iniciar Sesión',
   'Logout': 'Cerrar Sesión',
   'LoginWithGoogle': 'Iniciar Sesión con Google',
+  'Campaign': 'Campaña',
   'Story': 'Historia',
   'Sound': 'Sonido',
   'WithOutSound': 'Sin Sonido',
