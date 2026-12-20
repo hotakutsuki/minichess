@@ -93,13 +93,17 @@ class MatchController extends GetxController with WidgetsBindingObserver {
   /// True while the healed guardian's sequence plays (hides the game-over screen).
   final bossHealing = false.obs;
 
+  final _voice = AudioPlayer();
+
   Future<void> say(DialogueLine line) {
     dialogue.value = line;
+    if (line.voice != null) playCampaignVoice(_voice, line.voice!);
     _dialogueDone = Completer<void>();
     return _dialogueDone!.future;
   }
 
   void advanceDialogue() {
+    _voice.stop();
     dialogue.value = null;
     final d = _dialogueDone;
     _dialogueDone = null;
@@ -142,6 +146,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     await say(DialogueLine(
         chapter: ch,
         text: l.g(ch.key('life${bossLife.value + 1}')),
+        voice: '${ch.id}_life${bossLife.value + 1}',
         banner: _powerBanner(life)));
     if (life.checkmate) {
       await say(DialogueLine(chapter: ch, text: l.g('CampCheckmateHint')));
@@ -150,7 +155,8 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
   Future<void> _bossIntro() async {
     final ch = campaign!.chapterData;
-    await say(DialogueLine(chapter: ch, text: l.g(ch.key('intro'))));
+    await say(DialogueLine(chapter: ch, text: l.g(ch.key('intro')),
+        voice: '${ch.id}_intro'));
     await _announceLife();
   }
 
@@ -170,6 +176,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     await say(DialogueLine(
       chapter: ch,
       text: l.g(ch.key('defeat')),
+        voice: '${ch.id}_defeat',
       sick: false,
       celebrate: true,
       banner: l.g('CampHealed').replaceAll('{g}', l.g(ch.key('name'))),
@@ -980,6 +987,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     // Outside the campaign this pops the extra Home pushed by closeTheGame; a
     // campaign battle already popped itself back to the map.
     if (campaign == null) Get.back(closeOverlays: true);
+    _voice.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.onClose();
   }

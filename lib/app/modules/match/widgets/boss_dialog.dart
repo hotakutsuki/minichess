@@ -14,9 +14,13 @@ class DialogueLine {
     this.sick = true,
     this.banner,
     this.celebrate = false,
+    this.voice,
   });
 
   final Chapter chapter;
+
+  /// Narration clip id (`<chapter>_<line>`), see [playCampaignVoice].
+  final String? voice;
 
   /// Already-translated text.
   final String text;
