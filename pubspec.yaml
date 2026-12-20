@@ -57,5 +57,6 @@ flutter:
     - assets/images/tale/SC8/
     - assets/images/tale/SC9/
     - assets/images/tale/SC10/
+    - assets/images/campaign/
   uses-material-design: true
 

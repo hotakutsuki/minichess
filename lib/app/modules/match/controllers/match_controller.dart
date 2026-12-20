@@ -8,6 +8,8 @@ import 'package:inti_the_inka_chess_game/app/modules/match/controllers/tile_cont
 
 import '../../../data/enums.dart';
 import '../../../data/matchDom.dart';
+import '../../../campaign/campaign_data.dart';
+import '../../../data/campaign_match_config.dart';
 import '../../../data/sandbox_config.dart';
 import '../../../data/usefullData.dart';
 import '../../../data/userDom.dart';
@@ -19,6 +21,7 @@ import '../../../utils/gameObjects/move.dart';
 import '../../../utils/gameObjects/tile.dart';
 import '../../../utils/juice.dart';
 import '../../../utils/utils.dart';
+import '../../campaign/controllers/campaign_controller.dart';
 import '../../home/controllers/home_controller.dart';
 import '../../language/controllers/language_controller.dart';
 import '../widgets/graveyard_flight.dart';
@@ -35,11 +38,46 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
   // The match route argument is normally a [gameMode]. A [SandboxConfig] instead
   // launches a solo match with rule modifiers active (debug tool).
+  // A [CampaignMatchConfig] launches a campaign battle (solo vs the AI).
   late final gameMode gamemode =
-      Get.arguments is SandboxConfig ? gameMode.solo : (Get.arguments ?? gameMode.vs);
-  late final List<RuleModifier> _modifiers = Get.arguments is SandboxConfig
-      ? (Get.arguments as SandboxConfig).modifiers
-      : const [];
+      Get.arguments is SandboxConfig || Get.arguments is CampaignMatchConfig
+          ? gameMode.solo
+          : (Get.arguments ?? gameMode.vs);
+
+  /// The campaign battle being played, or null outside the campaign.
+  late final CampaignMatchConfig? campaign =
+      Get.arguments is CampaignMatchConfig ? Get.arguments : null;
+
+  /// Current boss life (0-based); always 0 for a normal battle.
+  final bossLife = 0.obs;
+
+  BossLife? get currentLife => campaign != null && campaign!.isBoss
+      ? campaign!.chapterData.lives[bossLife.value]
+      : null;
+
+  // Rebuilt for every board (some powers keep per-match counters).
+  List<RuleModifier> _buildModifiers() {
+    if (Get.arguments is SandboxConfig) {
+      return (Get.arguments as SandboxConfig).modifiers;
+    }
+    final c = campaign;
+    if (c == null) return const [];
+    return [
+      ...?currentLife?.buildModifiers(),
+      if (c.joker != null) buildJoker(c.joker!),
+    ];
+  }
+
+  /// AI strength for a campaign battle: gentle at the start, harder later.
+  difficult get _campaignDifficulty {
+    final c = campaign!;
+    if (c.chapter == 0) return c.isBoss ? difficult.normal : difficult.easy;
+    if (c.chapter >= 3) return c.isBoss || c.node >= 2 ? difficult.hard : difficult.normal;
+    return c.isBoss ? difficult.hard : difficult.normal;
+  }
+
+  difficult get _aiDifficulty =>
+      campaign != null ? _campaignDifficulty : homeController.diff.value;
 
   Rx<int> wScore = 0.obs, bScore = 0.obs;
   final selectedTile = Rxn<Tile>();
@@ -509,6 +547,10 @@ class MatchController extends GetxController with WidgetsBindingObserver {
       reFetchTimer!.cancel();
     }
 
+    if (campaign != null && p == player.white) {
+      Get.find<CampaignController>().recordWin();
+    }
+
     if (await isConnected()) {
       print('saving match...');
       aiController.storeMovemntHistory(
@@ -539,7 +581,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     resetTimers();
     initBoardState();
 
-    aiController.diff.value = homeController.diff.value;
+    aiController.diff.value = _aiDifficulty;
 
     await Future.delayed(const Duration(milliseconds: 1000));
     isLoading.value = false;
@@ -552,6 +594,11 @@ class MatchController extends GetxController with WidgetsBindingObserver {
   void closeTheGame() async {
     isLoading.value = true;
     await Future.delayed(const Duration(milliseconds: 500));
+    if (campaign != null) {
+      // Back to the campaign map (it lifts its own curtain).
+      Get.back();
+      return;
+    }
     restartGame(true);
     if (gamemode == gameMode.online) {
       dbController.closeMatch();
@@ -573,7 +620,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
       enemyGraveyard: <Tile>[],
       // enemyGraveyard: <Tile>[Tile(chrt.pawn, possession.enemy, null, null)],
       myGraveyard: <Tile>[],
-      modifiers: _modifiers,
+      modifiers: _buildModifiers(),
     );
   }
 
@@ -751,7 +798,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     isLoading.value = false;
 
     aiControllerInitialized.value = true;
-    aiController.diff.value = homeController.diff.value;
+    aiController.diff.value = _aiDifficulty;
 
     if (!isGameOver.value && gamemode == gameMode.training) {
       await playAsPc();
@@ -763,7 +810,9 @@ class MatchController extends GetxController with WidgetsBindingObserver {
   @override
   void onClose() {
     homeController.playTitleSong();
-    Get.back(closeOverlays: true);
+    // Outside the campaign this pops the extra Home pushed by closeTheGame; a
+    // campaign battle already popped itself back to the map.
+    if (campaign == null) Get.back(closeOverlays: true);
     WidgetsBinding.instance.removeObserver(this);
     super.onClose();
   }

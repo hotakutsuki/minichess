@@ -1,4 +1,7 @@
+import 'campaign_texts.dart';
+
 Map<String, String> spanish = {
+  ...campaignEs,
   'credits': 'Credits',
   'easy': 'Fácil',
   'normal': 'Normal',

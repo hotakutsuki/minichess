@@ -1,4 +1,7 @@
+import 'campaign_texts.dart';
+
 Map<String, String> kichwa = {
+  ...campaignKi,
   'credits': 'Willa',
   'easy': 'Sasa',
   'normal': 'Sasapa',

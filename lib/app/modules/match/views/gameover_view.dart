@@ -17,6 +17,31 @@ class GameoverView extends GetView<MatchController> {
     return controller.winner == player.white ? Colors.black : Colors.white;
   }
 
+  // Campaign: a win continues to the map; a loss retries the same node.
+  List<Widget> _campaignButtons() {
+    Widget button(String key, VoidCallback onPressed) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: SizedBox(
+            height: 40,
+            width: 170,
+            child: ElevatedButton(
+              onPressed: () {
+                playButtonSound();
+                onPressed();
+              },
+              child: Text(l.g(key)),
+            ),
+          ),
+        );
+    if (controller.winner == player.white) {
+      return [button('CampContinue', controller.closeTheGame)];
+    }
+    return [
+      button('CampRetry', controller.restartGame),
+      button('CampMap', controller.closeTheGame),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -40,8 +65,9 @@ class GameoverView extends GetView<MatchController> {
                   width: 250,
                   height: 250,
                   child: getCharAsset(chrt.queen, controller.winner, true)),
-              if (controller.gamemode == gameMode.solo ||
-                  controller.gamemode == gameMode.vs)
+              if (controller.campaign == null &&
+                  (controller.gamemode == gameMode.solo ||
+                      controller.gamemode == gameMode.vs))
                 SizedBox(
                   height: 120,
                   width: 120,
@@ -83,7 +109,9 @@ class GameoverView extends GetView<MatchController> {
                         fontSize: 16,
                         color: getTextColor())),
               ),
-              if (controller.gamemode != gameMode.online)
+              if (controller.campaign != null) ..._campaignButtons(),
+              if (controller.gamemode != gameMode.online &&
+                  controller.campaign == null)
                 SizedBox(
                   height: 40,
                   width: 150,
