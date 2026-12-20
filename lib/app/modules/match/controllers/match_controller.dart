@@ -24,7 +24,10 @@ import '../../../utils/utils.dart';
 import '../../campaign/controllers/campaign_controller.dart';
 import '../../home/controllers/home_controller.dart';
 import '../../language/controllers/language_controller.dart';
+import '../../../engine/board_config.dart';
+import '../../../engine/board_factory.dart';
 import '../../../engine/rules.dart';
+import '../../campaign/views/story_view.dart';
 import '../widgets/boss_dialog.dart';
 import '../widgets/graveyard_flight.dart';
 import 'GraveyardController.dart';
@@ -121,9 +124,21 @@ class MatchController extends GetxController with WidgetsBindingObserver {
         .replaceAll('{p}', l.g(power));
   }
 
+  /// Inti's last life: his pieces are drawn in the player's colours.
+  bool get mirrorEnemy => currentLife?.mirror == true;
+
+  /// Whether the current board is the wider final board (5×4).
+  bool get isFinalBoard => campaign?.chapterData.finalBoard == true;
+
   Future<void> _announceLife() async {
     final ch = campaign!.chapterData;
     final life = currentLife!;
+    // The reveal plays once, right before the mirror life.
+    if (life.mirror && Get.find<CampaignController>().markSeen('twist')) {
+      await Get.toNamed(Routes.CAMPAIGN_STORY, arguments: [
+        StoryPage(id: 'twist', textKey: 'camp_story_twist', chapter: ch),
+      ]);
+    }
     await say(DialogueLine(
         chapter: ch,
         text: l.g(ch.key('life${bossLife.value + 1}')),
@@ -456,6 +471,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
           gameOver(playersTurn);
         }
         gs.update((val) => val!.changeGameState(move));
+        _clearHiddenTiles(); // the mover now stands on a flown-away capture's slot
         gs.value!.rotate();
         togglePlayersTurn();
         await _runTurnTick(); // animate + apply per-turn effects for the new mover
@@ -498,6 +514,20 @@ class MatchController extends GetxController with WidgetsBindingObserver {
           Get.find<GraveyardController>(tag: receiver.name);
       int slot = gyController.getGraveyard(receiver).length;
       Juice.capture();
+      if (isFinalBoard) {
+        // The 3-column offset animation doesn't fit the 5×4 board: fly the
+        // captured pieces with the measured overlay flight instead.
+        final captured = [
+          [move.finalTile.i!, move.finalTile.j!],
+          ..._areaCaptureTiles(move),
+        ];
+        for (final c in captured) {
+          final t = gs.value!.board[c[1]][c[0]];
+          _flyBoardPieceToGrave(c[0], c[1], t.char, t.owner,
+              receiver: receiver, onArrive: () {});
+        }
+        gyController.animateGraveyard();
+      } else {
       // The piece the mover landed on.
       _flyCapturedToGrave(move.finalTile.toString(), move.finalTile.i!,
           move.finalTile.j!, slot, far: returnsToOwner);
@@ -510,6 +540,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
             slot, far: returnsToOwner);
       }
       gyController.animateGraveyard();
+      }
     }
     if (isFromGraveyard(move.initialTile)) {
       GraveyardController gyController =
@@ -749,7 +780,8 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
   initBoardState() {
     gs.value = GameState.named(
-      board: createNewBoard(),
+      board: isFinalBoard ? createBossFinalBoard() : createNewBoard(),
+      config: isFinalBoard ? BoardConfig.bossFinal : BoardConfig.classic,
       enemyGraveyard: <Tile>[],
       // enemyGraveyard: <Tile>[Tile(chrt.pawn, possession.enemy, null, null)],
       myGraveyard: <Tile>[],
@@ -814,10 +846,10 @@ class MatchController extends GetxController with WidgetsBindingObserver {
   // covered until the reveal.
   Future<void> _flyBoardPieceToGrave(
       int i, int j, chrt char, possession owner,
-      {required VoidCallback onArrive}) async {
+      {required VoidCallback onArrive, player? receiver}) async {
     // A piece's own graveyard is the mover's (playersTurn) side; an enemy piece
-    // goes to the opponent's.
-    final player receiver = owner == possession.mine
+    // goes to the opponent's. A capture passes the captor's [receiver].
+    receiver ??= owner == possession.mine
         ? playersTurn
         : (playersTurn == player.white ? player.black : player.white);
     final GlobalKey? fromKey = _tileKeys['$i,$j'];

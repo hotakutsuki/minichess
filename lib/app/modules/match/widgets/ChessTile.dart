@@ -90,7 +90,10 @@ class ChessTile extends GetView {
                 tile.isSelected,
                 getCharAsset(
                     displayCharOf(),
-                    getbool(tile.owner == possession.mine)
+                    // Inti's last life: his pieces wear the player's colours
+                    // (the base under them stays his, so sides stay readable).
+                    getbool(tile.owner == possession.mine) ||
+                            matchController.mirrorEnemy
                         ? player.white
                         : player.black,
                     tile.isSelected),

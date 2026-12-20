@@ -117,20 +117,11 @@ class MatchView extends GetView<MatchController> {
         ),
         Center(
           child: SizedBox(
-            width: 300,
+            width: controller.isFinalBoard ? 330 : 300,
             height: 400,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                    top: 3, child: Image.asset('assets/images/board.png')),
-                RotatedBox(
-                    quarterTurns:
-                        controller.playersTurn == player.white ? 0 : 2,
-                    child: ChessBoard(
-                        matrix: controller.gs.value!.board,
-                        playersTurn: controller.playersTurn)),
-              ],
-            ),
+            child: controller.isFinalBoard
+                ? FittedBox(child: _grid(drawn: true))
+                : _grid(drawn: false),
           ),
         ),
         IgnorePointer(
@@ -144,6 +135,53 @@ class MatchView extends GetView<MatchController> {
         ),
       ],
     );
+  }
+
+  // The board at 100px per square. The classic 3×4 uses its board art; the
+  // final 5×4 board draws its squares (the match scales it to fit).
+  Widget _grid({required bool drawn}) {
+    final cfg = controller.gs.value!.config;
+    return SizedBox(
+      width: 100.0 * cfg.width,
+      height: 100.0 * cfg.height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+              top: 3,
+              child: drawn
+                  ? _drawnSquares(cfg.width, cfg.height)
+                  : Image.asset('assets/images/board.png')),
+          RotatedBox(
+              quarterTurns: controller.playersTurn == player.white ? 0 : 2,
+              child: ChessBoard(
+                  matrix: controller.gs.value!.board,
+                  playersTurn: controller.playersTurn)),
+        ],
+      ),
+    );
+  }
+
+  Widget _drawnSquares(int w, int h) {
+    return Column(children: [
+      for (var j = 0; j < h; j++)
+        Expanded(
+          child: Row(children: [
+            for (var i = 0; i < w; i++)
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.all(1.5),
+                  decoration: BoxDecoration(
+                    color: (i + j).isEven
+                        ? const Color(0x55D4A63A)
+                        : const Color(0x33FFFFFF),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: const Color(0x66F3D27A)),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+    ]);
   }
 
   Widget gameOver() {

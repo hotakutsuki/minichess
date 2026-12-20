@@ -82,7 +82,8 @@ class CampaignView extends GetView<CampaignController> {
     final color = Color(ch.color);
     return Column(children: [
       const SizedBox(height: 8),
-      IntiSun(healedCount: p.healedCount, size: 84),
+      // Inti dims with every healed guardian — until the finale restores him.
+      IntiSun(healedCount: p.completed ? 0 : p.healedCount, size: 84),
       const SizedBox(height: 4),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         IconButton(
