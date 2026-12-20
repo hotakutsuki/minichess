@@ -24,6 +24,8 @@ import '../../../utils/utils.dart';
 import '../../campaign/controllers/campaign_controller.dart';
 import '../../home/controllers/home_controller.dart';
 import '../../language/controllers/language_controller.dart';
+import '../../../engine/rules.dart';
+import '../widgets/boss_dialog.dart';
 import '../widgets/graveyard_flight.dart';
 import 'GraveyardController.dart';
 import 'ai_controller.dart';
@@ -78,6 +80,117 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
   difficult get _aiDifficulty =>
       campaign != null ? _campaignDifficulty : homeController.diff.value;
+
+  // --- Campaign boss flow (dialogues, lives, healing) ---
+
+  /// The line the guardian is saying (overlay), or null.
+  final dialogue = Rxn<DialogueLine>();
+  Completer<void>? _dialogueDone;
+
+  /// True while the healed guardian's sequence plays (hides the game-over screen).
+  final bossHealing = false.obs;
+
+  Future<void> say(DialogueLine line) {
+    dialogue.value = line;
+    _dialogueDone = Completer<void>();
+    return _dialogueDone!.future;
+  }
+
+  void advanceDialogue() {
+    dialogue.value = null;
+    final d = _dialogueDone;
+    _dialogueDone = null;
+    if (d != null && !d.isCompleted) d.complete();
+  }
+
+  bool get _bossHasMoreLives =>
+      campaign != null &&
+      campaign!.isBoss &&
+      bossLife.value < campaign!.chapterData.lives.length - 1;
+
+  String _powerBanner(BossLife life) {
+    final ch = campaign!.chapterData;
+    final power = life.checkmate
+        ? 'camp_power_checkmate'
+        : life.powers.isEmpty
+            ? 'camp_power_none'
+            : 'camp_power_${life.powers.first}';
+    return l
+        .g('CampLifeBanner')
+        .replaceAll('{g}', l.g(ch.key('name')))
+        .replaceAll('{p}', l.g(power));
+  }
+
+  Future<void> _announceLife() async {
+    final ch = campaign!.chapterData;
+    final life = currentLife!;
+    await say(DialogueLine(
+        chapter: ch,
+        text: l.g(ch.key('life${bossLife.value + 1}')),
+        banner: _powerBanner(life)));
+    if (life.checkmate) {
+      await say(DialogueLine(chapter: ch, text: l.g('CampCheckmateHint')));
+    }
+  }
+
+  Future<void> _bossIntro() async {
+    final ch = campaign!.chapterData;
+    await say(DialogueLine(chapter: ch, text: l.g(ch.key('intro'))));
+    await _announceLife();
+  }
+
+  // The player took the boss's king but the boss has lives left: it revives
+  // with its next power on a fresh board.
+  Future<void> _nextBossLife() async {
+    bossLife.value++;
+    await _announceLife();
+    restartGame(true, true);
+  }
+
+  // Last life beaten: the guardian heals, gives its clue and a joker.
+  Future<void> _healGuardian() async {
+    bossHealing.value = true;
+    final ch = campaign!.chapterData;
+    await Future.delayed(const Duration(milliseconds: 600));
+    await say(DialogueLine(
+      chapter: ch,
+      text: l.g(ch.key('defeat')),
+      sick: false,
+      celebrate: true,
+      banner: l.g('CampHealed').replaceAll('{g}', l.g(ch.key('name'))),
+    ));
+    if (!ch.finalBoard && ch.jokerIds.isNotEmpty) {
+      final id = await Get.dialog<String>(JokerPickDialog(chapter: ch),
+          barrierDismissible: false);
+      if (id != null) Get.find<CampaignController>().addJoker(id);
+    }
+    closeTheGame();
+  }
+
+  /// Debug-only (playtesting): act as if the player just captured the king.
+  Future<void> debugWin() async {
+    if (isGameOver.value || isAnimating.value) return;
+    if (_bossHasMoreLives) {
+      await _nextBossLife();
+    } else {
+      gameOver(player.white);
+    }
+  }
+
+  /// Move legality for the match: the engine's rules, plus Inti's last life
+  /// where the player may not capture the Sun (only checkmate it).
+  bool _isLegal(Move m) {
+    if (!checkIfValidMove(m, gs.value!, true)) return false;
+    final life = currentLife;
+    if (life != null &&
+        life.checkmate &&
+        playersTurn == player.white &&
+        m.finalTile.char == chrt.king &&
+        m.finalTile.owner == possession.enemy) {
+      return false;
+    }
+    return true;
+  }
 
   Rx<int> wScore = 0.obs, bScore = 0.obs;
   final selectedTile = Rxn<Tile>();
@@ -197,7 +310,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     for (var row in gs.value!.board) {
       for (Tile v in row) {
         v.isOption = selectedTile.value != null &&
-            checkIfValidMove(Move(selectedTile.value!, v), gs.value!, true);
+            _isLegal(Move(selectedTile.value!, v));
       }
     }
     gs.update((val) => val);
@@ -322,7 +435,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
         highlightAvailableOptions();
       }
     } else {
-      if (checkIfValidMove(Move(selectedTile.value!, tile), gs.value!, true)) {
+      if (_isLegal(Move(selectedTile.value!, tile))) {
         isAnimating.value = true;
         recordHistory(tile);
         setTimersAndPlayers();
@@ -334,12 +447,25 @@ class MatchController extends GetxController with WidgetsBindingObserver {
         if (!isCapture) Juice.move();
         await animateTiles(move);
         if (checkIfWin(move)) {
+          if (playersTurn == player.white && _bossHasMoreLives) {
+            restarSelected(tile);
+            isAnimating.value = false;
+            await _nextBossLife();
+            return;
+          }
           gameOver(playersTurn);
         }
         gs.update((val) => val!.changeGameState(move));
         gs.value!.rotate();
         togglePlayersTurn();
         await _runTurnTick(); // animate + apply per-turn effects for the new mover
+        // Inti's last life: cornering the Sun (checkmate) is the only win.
+        if (!isGameOver.value &&
+            currentLife?.checkmate == true &&
+            playersTurn == player.black &&
+            isCheckmate(gs.value!)) {
+          gameOver(player.white);
+        }
       }
       restarSelected(tile);
       highlightAvailableOptions();
@@ -549,6 +675,7 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
     if (campaign != null && p == player.white) {
       Get.find<CampaignController>().recordWin();
+      if (campaign!.isBoss) _healGuardian();
     }
 
     if (await isConnected()) {
@@ -562,7 +689,9 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     }
   }
 
-  void restartGame([bool force = false]) async {
+  /// [keepLife]: a boss reviving with its next life keeps [bossLife]; any
+  /// other restart (retry, restart button) starts the boss from life 1.
+  void restartGame([bool force = false, bool keepLife = false]) async {
     print('trying to restart');
     if (isAnimating.value && !force) {
       print('restart omited');
@@ -578,6 +707,8 @@ class MatchController extends GetxController with WidgetsBindingObserver {
     whiteHistory.clear();
     boardHistory.clear();
     playersTurn = player.white;
+    final bool announce = campaign?.isBoss == true && !keepLife;
+    if (!keepLife) bossLife.value = 0;
     resetTimers();
     initBoardState();
 
@@ -585,6 +716,8 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
     await Future.delayed(const Duration(milliseconds: 1000));
     isLoading.value = false;
+
+    if (announce) await _announceLife();
 
     if (!isGameOver.value && gamemode == gameMode.training) {
       await playAsPc();
@@ -799,6 +932,8 @@ class MatchController extends GetxController with WidgetsBindingObserver {
 
     aiControllerInitialized.value = true;
     aiController.diff.value = _aiDifficulty;
+
+    if (campaign?.isBoss == true) await _bossIntro();
 
     if (!isGameOver.value && gamemode == gameMode.training) {
       await playAsPc();

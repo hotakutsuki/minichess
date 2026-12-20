@@ -12,6 +12,7 @@ import '../../../utils/utils.dart';
 import '../../language/controllers/language_controller.dart';
 import '../controllers/match_controller.dart';
 import '../widgets/ChessBoard.dart';
+import '../widgets/boss_dialog.dart';
 import '../widgets/Graveyard.dart';
 import 'clock_view.dart';
 import 'gameover_view.dart';
@@ -147,7 +148,9 @@ class MatchView extends GetView<MatchController> {
 
   Widget gameOver() {
     return Obx(
-      () => !controller.isGameOver.value ? const SizedBox() : GameoverView(),
+      () => !controller.isGameOver.value || controller.bossHealing.value
+          ? const SizedBox()
+          : GameoverView(),
     );
   }
 
@@ -338,7 +341,11 @@ class MatchView extends GetView<MatchController> {
                             controller.isHost.value ? false : true,
                           );
                         }),
-                        if (controller.gamemode == gameMode.solo ||
+                        if (controller.campaign?.isBoss == true)
+                          Obx(() => BossLivesBar(
+                              chapter: controller.campaign!.chapterData,
+                              life: controller.bossLife.value))
+                        else if (controller.gamemode == gameMode.solo ||
                             controller.gamemode == gameMode.training)
                           Obx(() {
                             return controller.aiControllerInitialized.value
@@ -376,8 +383,27 @@ class MatchView extends GetView<MatchController> {
                     onPressed: () {
                       controller.pausa.value = !controller.pausa.value;
                     }),
+              if (kDebugMode && controller.campaign != null)
+                Positioned(
+                  top: 70,
+                  left: 0,
+                  child: FloatingActionButton(
+                      heroTag: 'debugWin',
+                      backgroundColor: Colors.redAccent,
+                      tooltip: 'DEBUG: capturar al rey',
+                      onPressed: controller.debugWin,
+                      child: const Icon(Icons.skip_next)),
+                ),
               gameOver(),
               transitionScreen(context),
+              Obx(() {
+                final line = controller.dialogue.value;
+                return line == null
+                    ? const SizedBox.shrink()
+                    : Positioned.fill(
+                        child: BossDialog(
+                            line: line, onContinue: controller.advanceDialogue));
+              }),
               searchingWidget(),
             ],
           ),
