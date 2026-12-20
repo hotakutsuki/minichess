@@ -10,7 +10,7 @@ import '../widgets/campaign_widgets.dart';
 class StoryPage {
   const StoryPage({required this.id, required this.textKey, required this.chapter});
 
-  /// Art file id: `assets/images/campaign/story_<id>.png`.
+  /// Art file id: `assets/images/campaign/story_<id>.jpg`.
   final String id;
   final String textKey;
 
@@ -55,7 +55,7 @@ class _StoryViewState extends State<StoryView> {
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 600),
                 child: Image.asset(
-                  'assets/images/campaign/story_${page.id}.png',
+                  'assets/images/campaign/story_${page.id}.jpg',
                   key: ValueKey(page.id),
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => _FallbackArt(page: page),
