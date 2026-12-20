@@ -77,7 +77,14 @@ class CampaignController extends GetxController {
   }
 
   /// Debug-only shortcut (playtesting): win the current node without playing.
-  void debugWin() => recordWin();
+  void debugWin() {
+    final ch = p.currentChapter;
+    final boss = p.atBoss;
+    recordWin();
+    if (boss && ch != null && !ch.finalBoard && ch.jokerIds.isNotEmpty) {
+      addJoker(ch.jokerIds.first);
+    }
+  }
 
   void equip(String? id) {
     p.equipped = id;
