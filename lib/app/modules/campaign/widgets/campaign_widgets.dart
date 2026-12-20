@@ -120,7 +120,7 @@ class RealmBackground extends StatelessWidget {
     return ColorFiltered(
       colorFilter: healed ? _noFilter : sickFilter,
       child: Image.asset(
-        'assets/images/campaign/map_${chapter.id}.png',
+        'assets/images/campaign/map_${chapter.id}.jpg',
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => fallback,
       ),
