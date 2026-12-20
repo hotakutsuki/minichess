@@ -1,9 +1,104 @@
 rules_version = '2';
+
+// The app has no Firebase Auth (players are identified by a user name), so
+// these rules can't check *who* writes. Instead they lock the database to the
+// exact shapes the app writes: only the 3 known collections, only known
+// fields, sane values, and no deletes. Everything else is denied.
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    function data() {
+      return request.resource.data;
+    }
+
+    function hasOnly(fields) {
+      return data().keys().hasOnly(fields);
+    }
+
+    function changesOnly(fields) {
+      return data().diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function optString(field, maxLen) {
+      return !(field in data())
+          || data()[field] == null
+          || (data()[field] is string && data()[field].size() <= maxLen);
+    }
+
+    // --- users ---------------------------------------------------------
+    // Created on sign-up; later only the score (after an online match) or
+    // the profile fields change. Name and id never change.
+    match /users/{userId} {
+      allow read: if true;
+
+      allow create: if hasOnly(['id', 'name', 'email', 'photoUrl', 'score',
+                                'country', 'countryCode', 'city', 'password'])
+          && data().name is string
+          && data().name.size() > 0 && data().name.size() <= 40
+          && data().score is int
+          && data().score >= 0 && data().score <= 100000
+          && optString('id', 128)
+          && optString('email', 200)
+          && optString('photoUrl', 2000)
+          && optString('country', 100)
+          && optString('countryCode', 10)
+          && optString('city', 100)
+          && optString('password', 200);
+
+      allow update: if (
+            changesOnly(['score'])
+            && data().score is int
+            && data().score >= 0
+            && math.abs(data().score - resource.data.score) <= 1000
+          ) || (
+            changesOnly(['photoUrl', 'email', 'country', 'countryCode', 'city',
+                         'password'])
+            && optString('email', 200)
+            && optString('photoUrl', 2000)
+            && optString('country', 100)
+            && optString('countryCode', 10)
+            && optString('city', 100)
+            && optString('password', 200)
+          );
+
+      allow delete: if false;
+    }
+
+    // --- matches -------------------------------------------------------
+    // Online matches: created open by the host; the guest joins (or it turns
+    // into a fake match); both sides append moves; the match finishes.
+    match /matches/{matchId} {
+      allow read: if true;
+
+      allow create: if hasOnly(['id', 'state', 'TILES', 'hostPlayerId',
+                                'invitedPlayerId'])
+          && data().state == 'open'
+          && data().TILES is list
+          && data().TILES.size() == 0
+          && data().hostPlayerId is string;
+
+      allow update: if changesOnly(['state', 'TILES', 'invitedPlayerId'])
+          && data().state in ['open', 'playing', 'fake', 'finished']
+          && data().TILES is list
+          && data().TILES.size() <= 500
+          && data().hostPlayerId == resource.data.hostPlayerId;
+
+      allow delete: if false;
+    }
+
+    // --- tokens --------------------------------------------------------
+    // Web push tokens: added once, never edited.
+    match /tokens/{tokenId} {
+      allow read: if true;
+      allow create: if hasOnly(['token'])
+          && data().token is string
+          && data().token.size() > 0 && data().token.size() <= 4096;
+      allow update, delete: if false;
+    }
+
+    // Anything else: denied.
     match /{document=**} {
-      allow read, write: if
-          request.time < timestamp.date(2030, 1, 1);
+      allow read, write: if false;
     }
   }
 }
